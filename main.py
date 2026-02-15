@@ -3,7 +3,7 @@ import argparse
 import sys
 from src.data_processor import process_data
 from src.trainer import train_model
-from app.ui import create_app
+
 from src.download_utils import download_pose_landmarker
 
 def main():
@@ -32,6 +32,7 @@ def main():
         
     if args.run_app:
         print("Launching application...")
+        from app.ui import create_app
         app = create_app()
         app.launch()
         

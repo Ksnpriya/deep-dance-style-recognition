@@ -2,9 +2,13 @@
 import gradio as gr
 from src.predictor import DancePredictor
 
-predictor = DancePredictor()
+predictor = None
 
 def predict(video):
+    global predictor
+    if predictor is None:
+        predictor = DancePredictor()
+        
     if video is None:
         return "Please upload a video."
     return predictor.predict_video(video)
