@@ -2,23 +2,14 @@
 import os
 import shutil
 import glob
-from src.video_utils import extract_frames
 from src.feature_extractor import PoseExtractor
 import pandas as pd
-
 import sys
 
 DATASET_DIR = "dataset"
-TEMP_FRAMES_DIR = "temp_frames"
 OUTPUT_CSV = os.path.join("data", "processed", "dance_data.csv")
 
-def get_label_from_filename(filename):
-    # Simple heuristic to get label from filename
-    # e.g., "Mohiniyattam_video.mp4" -> "Mohiniyattam"
-    base = os.path.basename(filename)
-    return base.split('_')[0]
-
-def process_data():
+def process_data(limit_per_class=None):
     if os.path.exists(OUTPUT_CSV):
         os.remove(OUTPUT_CSV)
     
@@ -36,38 +27,55 @@ def process_data():
     
     extractor = PoseExtractor()
     
-    video_files = glob.glob(os.path.join(DATASET_DIR, "*.mp4")) + \
-                  glob.glob(os.path.join(DATASET_DIR, "*.avi")) + \
-                  glob.glob(os.path.join(DATASET_DIR, "*.mov"))
+    # Get all subdirectories (classes)
+    classes = [d for d in os.listdir(DATASET_DIR) if os.path.isdir(os.path.join(DATASET_DIR, d))]
+    
+    print(f"Found {len(classes)} classes: {classes}")
 
-    print(f"Found {len(video_files)} videos.")
-
-    for video_path in video_files:
-        print(f"Processing {video_path}...")
+    for class_name in classes:
+        class_dir = os.path.join(DATASET_DIR, class_name)
+        print(f"Processing class: {class_name}...")
         
-        # 1. Extract Frames
-        if os.path.exists(TEMP_FRAMES_DIR):
-            shutil.rmtree(TEMP_FRAMES_DIR)
-        os.makedirs(TEMP_FRAMES_DIR, exist_ok=True)
+        image_files = sorted([
+            f for f in os.listdir(class_dir) 
+            if f.lower().endswith(('.jpg', '.jpeg', '.png'))
+        ])
         
-        try:
-            extract_frames(video_path, TEMP_FRAMES_DIR)
+        if limit_per_class:
+            image_files = image_files[:limit_per_class]
+            print(f"  Limiting to first {limit_per_class} images.")
             
-            # 2. Extract Pose & Append to CSV
-            label = get_label_from_filename(video_path)
-            rows = extractor.process_folder(TEMP_FRAMES_DIR, label)
-            
-            if rows:
-                df = pd.DataFrame(rows) # No header here, just data
-                df.to_csv(OUTPUT_CSV, mode='a', index=False, header=False)
-                print(f"  Added {len(rows)} frames for label: {label}")
-            
-        except Exception as e:
-            print(f"Error processing {video_path}: {e}")
+        count = 0
+        batch_data = []
         
-        finally:
-            if os.path.exists(TEMP_FRAMES_DIR):
-                shutil.rmtree(TEMP_FRAMES_DIR)
+        for img_name in image_files:
+            img_path = os.path.join(class_dir, img_name)
+            
+            try:
+                # Extract landmarks
+                keypoints = extractor.extract_from_image(img_path)
+                
+                if keypoints:
+                    row = keypoints + [class_name]
+                    batch_data.append(row)
+                    count += 1
+                    
+                # Write batch every 10 images
+                if len(batch_data) >= 10:
+                    df = pd.DataFrame(batch_data)
+                    df.to_csv(OUTPUT_CSV, mode='a', index=False, header=False)
+                    batch_data = []
+                    print(f"  Processed {count} images...", end='\r')
+                    
+            except Exception as e:
+                print(f"Error processing {img_name}: {e}")
+        
+        # Write remaining
+        if batch_data:
+            df = pd.DataFrame(batch_data)
+            df.to_csv(OUTPUT_CSV, mode='a', index=False, header=False)
+            
+        print(f"  Finished class {class_name}. Total valid: {count}")
 
 if __name__ == "__main__":
     process_data()

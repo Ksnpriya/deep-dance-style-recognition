@@ -1,6 +1,11 @@
 
+import os
 import argparse
 import sys
+# Suppress TensorFlow and MediaPipe logs
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+os.environ['GLOG_minloglevel'] = '2'
 from src.data_processor import process_data
 from src.trainer import train_model
 
